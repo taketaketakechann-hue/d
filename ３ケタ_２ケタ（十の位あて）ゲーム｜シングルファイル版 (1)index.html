@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>３ケタ÷２ケタ（十の位あて）ゲーム</title>
+  <style>
+    :root{
+      --bg:#f7fafc;--card:#ffffff;--ink:#0f172a;--muted:#64748b;--accent:#2563eb;
+      --ok:#16a34a;--bad:#dc2626;--shadow:0 8px 24px rgba(0,0,0,.06);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";background:var(--bg);color:var(--ink)}
+    .wrap{max-width:1080px;margin-inline:auto;padding:24px}
+    .card{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:24px}
+    h1{font-size:clamp(18px,2vw,22px);margin:0 0 12px}
+    .sub{color:var(--muted);margin:0 0 16px}
+
+    .topbar{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:12px}
+    .leftInfo{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+    .score{font-weight:700;font-size:20px}
+    .msg{min-height:24px;font-weight:600}
+    .msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)}
+
+    /* Player status */
+    .hud{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 18px}
+    .stat{background:var(--card);border-radius:12px;box-shadow:var(--shadow);padding:10px 12px}
+    .stat h3{margin:0 0 8px;font-size:14px;color:var(--muted)}
+    .bar{width:100%;height:14px;background:#e2e8f0;border-radius:999px;overflow:hidden}
+    .fill{height:100%;width:100%;transition:width .15s linear}
+    .hpPlayer{background:#22c55e} .hpMonster{background:#ef4444}
+    .mini{font-size:13px;color:var(--muted);margin-top:6px}
+    .equipRow{display:flex;gap:10px;flex-wrap:wrap}
+    .tag{padding:4px 8px;border-radius:999px;background:#f1f5f9;font-weight:700;font-size:12px}
+
+    /* Stage: left = division, right = monster */
+    .stage{display:grid;grid-template-columns:1fr 360px;gap:16px;align-items:stretch}
+    .divisionCard{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:10px}
+    .division{display:inline-block}
+    .division .bottom{display:flex;align-items:stretch}
+    .divisor{font-size:48px;line-height:1;padding:8px 12px 0 0;min-width:64px;text-align:right}
+    .bracket{border-top:4px solid #1f2937;border-left:4px solid #1f2937;padding:8px 12px 12px 12px;min-width:220px}
+    .dividendWrap{position:relative}
+    .digits{display:inline-flex;gap:10px}
+    .digit{width:44px;line-height:1;text-align:center;font-size:48px}
+    .marker{position:absolute;top:-48px;width:44px;height:44px;border:2px solid #94a3b8;border-radius:8px;display:grid;place-items:center;font-weight:800;color:#94a3b8}
+
+    /* Combo row under division */
+    .comboRow{display:flex;align-items:center;justify-content:space-between}
+    .comboBadge{font-weight:900}
+    .comboBadge.ok{color:#16a34a}
+    .comboMini{font-size:12px;color:#64748b}
+
+    /* Monster panel */
+    .monsterPane{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:16px;display:flex;flex-direction:column;gap:10px}
+    .monsterHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .monsterName{font-weight:800}
+    .avatar{font-size:76px;line-height:1;text-align:center}
+    .attack{appearance:none;border:none;padding:12px;border-radius:12px;font-weight:800;box-shadow:0 3px 0 #cbd5e1,0 0 0 1px #e2e8f0 inset;background:#111827;color:#fff;cursor:pointer}
+    .attack:disabled{opacity:.5;cursor:not-allowed}
+    .hint{font-size:12px;color:var(--muted);text-align:center}
+
+    /* Controls */
+    .grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:8px;margin-top:8px}
+    button.num{appearance:none;border:none;background:var(--card);padding:14px 0;border-radius:10px;font-weight:800;font-size:18px;box-shadow:0 3px 0 #cbd5e1,0 0 0 1px #e2e8f0 inset;cursor:pointer;transition:.15s transform,.15s filter}
+    button.num:active{transform:translateY(2px)} button.num:hover{filter:brightness(0.98)}
+    .grid.disabled{pointer-events:none;opacity:.6}
+
+    .shopBtns{display:flex;gap:10px}
+    .shopBtn{appearance:none;border:none;background:#2563eb;color:#fff;padding:10px 14px;border-radius:10px;font-weight:800;box-shadow:0 3px 0 #1d4ed8;cursor:pointer}
+    .shopBtn[hidden]{display:none!important}
+
+    .footer{color:var(--muted);font-size:14px;margin-top:12px}
+
+    /* Modal */
+    .modal{position:fixed;inset:0;background:rgba(15,23,42,.4);display:none;align-items:center;justify-content:center;padding:24px;z-index:50}
+    .modal.open{display:flex}
+    .modalCard{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:18px;max-width:820px;width:100%;}
+    .modalHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+    .shopList{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+    .item{border:1px solid #e5e7eb;border-radius:12px;padding:12px}
+    .item h4{margin:0 0 6px}
+    .item .meta{font-size:12px;color:#64748b}
+    .item button{margin-top:8px;width:100%;padding:10px;border-radius:10px;font-weight:800;border:none;cursor:pointer;box-shadow:0 3px 0 #cbd5e1}
+    .buy{background:#111827;color:#fff}
+    .equipBtn{background:#f1f5f9}
+    .close{appearance:none;border:none;background:#e5e7eb;border-radius:10px;padding:8px 12px;font-weight:700}
+
+    /* Clear Overlay */
+    .overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);backdrop-filter:blur(2px);display:none;align-items:center;justify-content:center;z-index:200}
+    .overlay.open{display:flex}
+    .clearCard{background:#fff;border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:24px 28px;text-align:center;max-width:560px;width:92%}
+    .clearTitle{font-size:48px;font-weight:900;letter-spacing:2px;margin:4px 0}
+    .clearSub{color:#64748b;margin:0 0 14px}
+    .restart{appearance:none;border:none;background:#111827;color:#fff;padding:10px 16px;border-radius:12px;font-weight:800;box-shadow:0 3px 0 #cbd5e1;cursor:pointer}
+
+    .confetti{position:fixed;top:-10px;width:8px;height:12px;border-radius:2px;opacity:.9;animation:fall linear forwards}
+    @keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:1}}
+
+    @media (max-width:900px){
+      .stage{grid-template-columns:1fr}
+      .avatar{font-size:64px}
+      .digit,.divisor{font-size:40px}
+      .digit{width:38px}
+      .marker{width:38px;height:38px;top:-42px}
+      .bracket{min-width:180px}
+      .hud{grid-template-columns:1fr}
+      .clearTitle{font-size:40px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>３ケタ÷２ケタ（十の位あて）ゲーム</h1>
+      <p class="sub">条件：<strong>十の位から答えが出る</strong>割り算のみ／毎回ランダム。<br>下の<span style="border-bottom:2px solid #94a3b8">1〜9</span>のボタンかキーボードで十の位を選ぼう！</p>
+
+      <div class="topbar">
+        <div class="leftInfo">
+          <div class="score" id="score">ポイント：0</div>
+          <div class="msg" id="msg"></div>
+        </div>
+        <div class="shopBtns">
+          <button id="shopBtn" class="shopBtn" hidden>武器ショップ</button>
+          <button id="armorBtn" class="shopBtn" hidden>防具ショップ</button>
+          <button id="accBtn" class="shopBtn" hidden>アクセサリー</button>
+        </div>
+      </div>
+
+      <!-- HUD -->
+      <div class="hud">
+        <div class="stat">
+          <h3>じぶんのHP</h3>
+          <div class="bar"><div class="fill hpPlayer" id="playerHpFill" style="width:100%"></div></div>
+          <div class="mini"><span id="playerHpText">100 / 100</span>（Enterで攻撃／正解で回復）</div>
+          <div class="equipRow mini">
+            <span class="tag">武器：<span id="equipWeapon">木の剣</span></span>
+            <span class="tag">防具：<span id="equipArmor">なし</span></span>
+            <span class="tag">アクセ：<span id="equipAcc">なし</span></span>
+            <span class="tag">ステージ：<span id="stageLabel">1-1</span></span>
+          </div>
+        </div>
+        <div class="stat">
+          <h3>モンスターのHP</h3>
+          <div class="bar"><div class="fill hpMonster" id="hpFill" style="width:100%"></div></div>
+          <div class="mini"><span id="monsterNameMini">???</span></div>
+        </div>
+      </div>
+
+      <div class="stage" aria-live="polite">
+        <div class="divisionCard">
+          <div class="division" role="group" aria-label="筆算表示">
+            <div class="bottom">
+              <div class="divisor" id="divisor">--</div>
+              <div class="bracket">
+                <div class="dividendWrap" id="dividendWrap" aria-label="わられる数（十の位の上に四角）">
+                  <div class="marker" id="marker" aria-hidden="true"></div>
+                  <div class="digits" id="digits"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="comboRow">
+            <div class="comboBadge" id="comboBadge">COMBO ×0</div>
+            <div class="comboMini" id="comboMini">攻撃+0% / クリ率+0%</div>
+          </div>
+          <div class="grid" id="choices" role="group" aria-label="十の位ボタン"></div>
+        </div>
+
+        <div class="monsterPane" aria-label="モンスターフィールド">
+          <div class="monsterHead">
+            <div class="monsterName" id="monsterName">???</div>
+            <div class="bar" aria-label="HP"><div class="fill hpMonster" id="hpFill2" style="width:100%"></div></div>
+          </div>
+          <div class="avatar" id="monsterAvatar" aria-hidden="true">👾</div>
+          <button id="attackBtn" class="attack" disabled>攻撃（Enter）</button>
+          <div class="hint">※ クリティカルあり／ボスは硬い！</div>
+        </div>
+      </div>
+
+      <p class="footer">ポイントが<strong>10以上</strong>で<strong>武器・防具</strong>が解放。<br>
+        各ステージ最後は<strong>ボス戦</strong>！ 初撃破で<strong>アクセサリーショップ</strong>も開店します。<br>
+        レベル10ボスを倒すと<strong>クリア</strong>！</p>
+    </div>
+  </div>
+
+  <!-- Shops -->
+  <div class="modal" id="shopModal" aria-hidden="true" role="dialog" aria-label="武器屋">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h3 style="margin:0">武器屋</h3>
+        <button id="closeShop" class="close">とじる</button>
+      </div>
+      <div id="shopList" class="shopList"></div>
+    </div>
+  </div>
+  <div class="modal" id="armorModal" aria-hidden="true" role="dialog" aria-label="防具屋">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h3 style="margin:0">防具屋</h3>
+        <button id="closeArmor" class="close">とじる</button>
+      </div>
+      <div id="armorList" class="shopList"></div>
+    </div>
+  </div>
+  <div class="modal" id="accModal" aria-hidden="true" role="dialog" aria-label="アクセサリー">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h3 style="margin:0">アクセサリー</h3>
+        <button id="closeAcc" class="close">とじる</button>
+      </div>
+      <div id="accList" class="shopList"></div>
+    </div>
+  </div>
+
+  <!-- CLEAR Overlay -->
+  <div class="overlay" id="clearOverlay" aria-hidden="true">
+    <div class="clearCard">
+      <div class="clearTitle">🎉 C L E A R ! 🎉</div>
+      <p class="clearSub">レベル10ボスを撃破！おめでとう！</p>
+      <button id="restartBtn" class="restart">リスタート</button>
+    </div>
+    <!-- confetti elements will be injected here -->
+  </div>
+
+<script>
+(function(){
+  const ui = {
+    score: document.getElementById('score'),
+    msg: document.getElementById('msg'),
+    divisor: document.getElementById('divisor'),
+    digits: document.getElementById('digits'),
+    marker: document.getElementById('marker'),
+    choices: document.getElementById('choices'),
+    // shops
+    shopBtn: document.getElementById('shopBtn'),
+    armorBtn: document.getElementById('armorBtn'),
+    accBtn: document.getElementById('accBtn'),
+    shopModal: document.getElementById('shopModal'),
+    armorModal: document.getElementById('armorModal'),
+    accModal: document.getElementById('accModal'),
+    shopList: document.getElementById('shopList'),
+    armorList: document.getElementById('armorList'),
+    accList: document.getElementById('accList'),
+    closeShop: document.getElementById('closeShop'),
+    closeArmor: document.getElementById('closeArmor'),
+    closeAcc: document.getElementById('closeAcc'),
+    // monster & player
+    monsterName: document.getElementById('monsterName'),
+    monsterNameMini: document.getElementById('monsterNameMini'),
+    monsterAvatar: document.getElementById('monsterAvatar'),
+    hpFill: document.getElementById('hpFill'),
+    hpFill2: document.getElementById('hpFill2'),
+    playerHpFill: document.getElementById('playerHpFill'),
+    playerHpText: document.getElementById('playerHpText'),
+    attackBtn: document.getElementById('attackBtn'),
+    equipWeapon: document.getElementById('equipWeapon'),
+    equipArmor: document.getElementById('equipArmor'),
+    equipAcc: document.getElementById('equipAcc'),
+    // labels
+    comboBadge: document.getElementById('comboBadge'),
+    comboMini: document.getElementById('comboMini'),
+    stageLabel: document.getElementById('stageLabel'),
+    // clear overlay
+    clearOverlay: document.getElementById('clearOverlay'),
+    restartBtn: document.getElementById('restartBtn'),
+  };
+
+  // ---------- DATA ----------
+  const SWORDS = [
+    {id:'wood',   name:'木の剣',   dmg:10, cost:0,  pointMul:1},
+    {id:'bronze', name:'銅の剣',   dmg:25, cost:10, pointMul:1},
+    {id:'iron',   name:'鉄の剣',   dmg:40, cost:30, pointMul:1},
+    {id:'steel',  name:'鋼の剣',   dmg:60, cost:50, pointMul:1},
+    {id:'mystic', name:'神秘の剣', dmg:90, cost:70, pointMul:10},
+  ];
+  const ORDER = SWORDS.map(s=>s.id);
+
+  const ARMORS = [
+    {id:'cloth',  name:'布の服',       def:3,  cost:10, healMul:1},
+    {id:'leather',name:'皮のよろい',   def:7,  cost:30, healMul:1},
+    {id:'ironM',  name:'鉄のよろい',   def:12, cost:50, healMul:1},
+    {id:'steelA', name:'鋼のよろい',   def:18, cost:70, healMul:1},
+    {id:'cloak',  name:'神秘のマント', def:20, cost:90, healMul:2},
+  ];
+  const ARMOR_ORDER = ARMORS.map(a=>a.id);
+
+  const ACCESSORIES = [
+    {id:'ring',   name:'クリティカルリング', cost:30, crit:0.08},
+    {id:'crest',  name:'戦士の紋章',         cost:50, atk:0.15},
+    {id:'charm',  name:'集中のお守り',       cost:60, comboKeep:true},
+    {id:'pendant',name:'活力のペンダント',   cost:40, healPlus:2},
+    {id:'medal',  name:'学者のメダル',       cost:80, pointPlus:1},
+  ];
+
+  const MONSTER_POOL = [
+    {name:'スライム', emoji:'🟢'},
+    {name:'こうもり', emoji:'🦇'},
+    {name:'おばけ',   emoji:'👻'},
+    {name:'ゴブリン', emoji:'🧌'},
+    {name:'ドラゴチビ', emoji:'🐲'},
+  ];
+  const BOSS_POOL = [
+    {name:'キングスライム', emoji:'🟢'},
+    {name:'ヘルバット', emoji:'🦇'},
+    {name:'大亡霊', emoji:'👻'},
+    {name:'ゴブリンロード', emoji:'🧌'},
+    {name:'ミニドラゴン王', emoji:'🐲'},
+  ];
+
+  const REQUIRED_BY_LEVEL = ['bronze','iron','steel','mystic','mystic','mystic'];
+  const REWARD_BY_LEVEL   = [20,40,60,80,100,120];
+
+  const COMBO_STEPS = [
+    {n:3,  atk:0.10, crit:0.03},
+    {n:5,  atk:0.20, crit:0.06},
+    {n:8,  atk:0.30, crit:0.10},
+    {n:12, atk:0.50, crit:0.12},
+  ];
+
+  // ---------- STATE ----------
+  let state = {
+    score:0, d:0, n:0, q:0, tens:0, locked:false,
+    inventoryW:['wood'], equippedW:'wood',
+    inventoryA:[], equippedA:null,
+    inventoryAcc:[], equippedAcc:null, accUnlocked:false,
+    level:0, // 通しカウント（5,10,...がボス）
+    combo:0, bestCombo:0,
+    monster:{name:'', emoji:'', hp:1, hpMax:1, regenPerSec:0, atkBase:0, isBoss:false},
+    player:{hp:100, hpMax:100},
+    lastTick: performance.now(),
+    canAttackAt: 0,
+    deadUntil: 0,
+    monsterTimer: null,
+    gameOver:false,
+  };
+
+  // ---------- HELPERS ----------
+  function randInt(min,max){return Math.floor(Math.random()*(max-min+1))+min}
+  function randFloat(min,max){return Math.random()*(max-min)+min}
+  function clamp(v,min,max){return v<min?min:v>max?max:v}
+  function isBossLevel(lv){ return lv % 5 === 0; }
+  function stageOf(lv){ return Math.floor((lv-1)/5)+1; }
+  function waveOf(lv){ return ((lv-1)%5)+1; }
+
+  // ---------- RENDER: MATH ----------
+  function renderDividend(n){
+    ui.digits.innerHTML = '';
+    const s = String(n).padStart(3,'0');
+    for(let i=0;i<s.length;i++){
+      const sp = document.createElement('span'); sp.className = 'digit'; sp.textContent = s[i]; sp.dataset.index = i; ui.digits.appendChild(sp);
+    }
+    positionMarker();
+  }
+  function positionMarker(){
+    const tensSpan = ui.digits.querySelector('[data-index="1"]'); if(!tensSpan) return;
+    const parentRect = ui.digits.getBoundingClientRect(); const rect = tensSpan.getBoundingClientRect();
+    ui.marker.style.left = (rect.left - parentRect.left) + 'px';
+  }
+  window.addEventListener('resize', positionMarker);
+
+  function generateProblem(){
+    if(state.gameOver) return;
+    let d,n,q; let guard=0;
+    do{ d = randInt(10,99); n = randInt(100,999); q = Math.floor(n/d); guard++; if(guard>5000) break; }while(q<10 || q>99);
+    state.d = d; state.n = n; state.q = q; state.tens = Math.floor(q/10);
+    ui.divisor.textContent = String(d); renderDividend(n);
+    ui.msg.textContent = ''; ui.msg.className = 'msg'; state.locked = false;
+  }
+
+  // ---------- SCORE ----------
+  function setScore(x){
+    state.score = Math.max(0, Math.floor(x));
+    ui.score.textContent = `ポイント：${state.score}`;
+    const shopsOpen = state.score >= 10;
+    ui.shopBtn.hidden = !shopsOpen; ui.armorBtn.hidden = !shopsOpen; if(state.accUnlocked) ui.accBtn.hidden = false;
+    if(ui.shopModal.classList.contains('open')) renderWeaponShop();
+    if(ui.armorModal.classList.contains('open')) renderArmorShop();
+    if(ui.accModal.classList.contains('open')) renderAccShop();
+  }
+
+  // ---------- AUDIO ----------
+  let audioCtx = null;
+  function ctx(){ if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+
+  function playPinpon(){ try{ const c = ctx(), now=c.currentTime; const o1=c.createOscillator(), g1=c.createGain(); o1.type='sine'; o1.frequency.setValueAtTime(880,now); g1.gain.setValueAtTime(0.0001,now); g1.gain.exponentialRampToValueAtTime(0.25,now+0.02); g1.gain.exponentialRampToValueAtTime(0.0001,now+0.12); o1.connect(g1).connect(c.destination); o1.start(now); o1.stop(now+0.14); const o2=c.createOscillator(), g2=c.createGain(); o2.type='sine'; o2.frequency.setValueAtTime(1200,now+0.16); g2.gain.setValueAtTime(0.0001,now+0.16); g2.gain.exponentialRampToValueAtTime(0.3,now+0.18); g2.gain.exponentialRampToValueAtTime(0.0001,now+0.28); o2.connect(g2).connect(c.destination); o2.start(now+0.16); o2.stop(now+0.30);}catch(e){} }
+
+  function playThump(){ try{ const c = ctx(), now=c.currentTime; const kick=c.createOscillator(); kick.type='sine'; kick.frequency.setValueAtTime(70,now); kick.frequency.exponentialRampToValueAtTime(35,now+0.15); const gk=c.createGain(); gk.gain.setValueAtTime(0.9,now); gk.gain.exponentialRampToValueAtTime(0.0001,now+0.18); kick.connect(gk).connect(c.destination); kick.start(now); kick.stop(now+0.2); const len=0.1*c.sampleRate, buf=c.createBuffer(1,len,c.sampleRate), data=buf.getChannelData(0); for(let i=0;i<len;i++) data[i]=(Math.random()*2-1)*(1-i/len); const noise=c.createBufferSource(); noise.buffer=buf; const gn=c.createGain(); gn.gain.setValueAtTime(0.6,now); gn.gain.exponentialRampToValueAtTime(0.0001,now+0.08); const fl=c.createBiquadFilter(); fl.type='lowpass'; fl.frequency.setValueAtTime(400,now); noise.connect(fl).connect(gn).connect(c.destination); noise.start(now); noise.stop(now+0.1);}catch(e){} }
+
+  function playMonsterHit(){ try{ const c = ctx(), now=c.currentTime; const osc=c.createOscillator(); osc.type='sawtooth'; osc.frequency.setValueAtTime(220,now); osc.frequency.exponentialRampToValueAtTime(140,now+0.12); const go=c.createGain(); go.gain.setValueAtTime(0.3,now); go.gain.exponentialRampToValueAtTime(0.0001,now+0.15); osc.connect(go).connect(c.destination); osc.start(now); osc.stop(now+0.16); const len=0.08*c.sampleRate, buf=c.createBuffer(1,len,c.sampleRate), data=buf.getChannelData(0); for(let i=0;i<len;i++) data[i]=(Math.random()*2-1)*(1-i/len); const noise=c.createBufferSource(); noise.buffer=buf; const hp=c.createBiquadFilter(); hp.type='highpass'; hp.frequency.setValueAtTime(1200,now); const gn=c.createGain(); gn.gain.setValueAtTime(0.25,now); gn.gain.exponentialRampToValueAtTime(0.0001,now+0.08); noise.connect(hp).connect(gn).connect(c.destination); noise.start(now); noise.stop(now+0.09);}catch(e){} }
+
+  function playFanfare(){ // クリア時の豪華ファンファーレ
+    try{
+      const c = ctx(), now=c.currentTime;
+      const notes = [523.25,659.25,783.99,1046.5]; // C5 E5 G5 C6
+      notes.forEach((f,i)=>{
+        const o=c.createOscillator(); const g=c.createGain();
+        o.type='triangle'; o.frequency.setValueAtTime(f, now + i*0.1);
+        g.gain.setValueAtTime(0.0001, now + i*0.1);
+        g.gain.exponentialRampToValueAtTime(0.35, now + i*0.1 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i*0.1 + 0.5);
+        o.connect(g).connect(c.destination); o.start(now + i*0.1); o.stop(now + i*0.1 + 0.6);
+      });
+      // きらきら
+      const len=0.6*c.sampleRate, buf=c.createBuffer(1,len,c.sampleRate), data=buf.getChannelData(0);
+      for(let i=0;i<len;i++){ const t=i/len; data[i]=(Math.random()*2-1)*(1-t); }
+      const noise=c.createBufferSource(); noise.buffer=buf;
+      const fl=c.createBiquadFilter(); fl.type='bandpass'; fl.frequency.setValueAtTime(4000, now);
+      const g=c.createGain(); g.gain.setValueAtTime(0.15, now);
+      noise.connect(fl).connect(g).connect(c.destination); noise.start(now); noise.stop(now+0.6);
+    }catch(e){}
+  }
+
+  // ---------- EQUIP ----------
+  function getSword(id){ return SWORDS.find(s=>s.id===id) || SWORDS[0]; }
+  function getArmor(id){ return ARMORS.find(a=>a.id===id) || null; }
+  function getAcc(id){ return ACCESSORIES.find(x=>x.id===id) || null; }
+  function nextWeaponId(){ for(const id of ORDER){ if(id==='wood') continue; if(!state.inventoryW.includes(id)) return id; } return null; }
+  function nextArmorId(){ for(const id of ARMOR_ORDER){ if(!state.inventoryA.includes(id)) return id; } return null; }
+
+  function equipSword(id){ state.equippedW = id; ui.equipWeapon.textContent = getSword(id).name; ui.attackBtn.disabled = !id; }
+  function equipArmor(id){ state.equippedA = id; ui.equipArmor.textContent = getArmor(id)?.name || 'なし'; }
+  function equipAcc(id){ state.equippedAcc = id; ui.equipAcc.textContent = getAcc(id)?.name || 'なし'; }
+
+  function armorDef(){ return getArmor(state.equippedA)?.def || 0; }
+  function healMul(){ return getArmor(state.equippedA)?.healMul || 1; }
+  function accBonus(){ const a = getAcc(state.equippedAcc) || {}; return { atk:(a.atk||0), crit:(a.crit||0), healPlus:(a.healPlus||0), pointPlus:(a.pointPlus||0), comboKeep:!!a.comboKeep }; }
+
+  // ---------- SHOPS ----------
+  function openShop(modal){ if(state.gameOver) return; modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); }
+  function closeShop(modal){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); }
+
+  ui.shopBtn.addEventListener('click', ()=>{ renderWeaponShop(); openShop(ui.shopModal); });
+  ui.closeShop.addEventListener('click', ()=>closeShop(ui.shopModal));
+  ui.shopModal.addEventListener('click', e=>{ if(e.target===ui.shopModal) closeShop(ui.shopModal); });
+
+  ui.armorBtn.addEventListener('click', ()=>{ renderArmorShop(); openShop(ui.armorModal); });
+  ui.closeArmor.addEventListener('click', ()=>closeShop(ui.armorModal));
+  ui.armorModal.addEventListener('click', e=>{ if(e.target===ui.armorModal) closeShop(ui.armorModal); });
+
+  ui.accBtn.addEventListener('click', ()=>{ renderAccShop(); openShop(ui.accModal); });
+  ui.closeAcc.addEventListener('click', ()=>closeShop(ui.accModal));
+  ui.accModal.addEventListener('click', e=>{ if(e.target===ui.accModal) closeShop(ui.accModal); });
+
+  function renderWeaponShop(){ ui.shopList.innerHTML = ''; SWORDS.forEach(s=>{ if(s.id==='wood') return; const box=document.createElement('div'); box.className='item'; const abil=s.pointMul>1?` / 特殊：正解${s.pointMul}倍`:''; box.innerHTML=`<h4>${s.name}</h4><div class="meta">攻撃力：${s.dmg} / 価格：${s.cost}pt${abil}</div>`; const btn=document.createElement('button'); const nextId=nextWeaponId(); if(state.inventoryW.includes(s.id)){ btn.textContent=(state.equippedW===s.id?'装備中':'装備する'); btn.className='equipBtn'; btn.disabled=(state.equippedW===s.id); btn.addEventListener('click', ()=>{ equipSword(s.id); closeShop(ui.shopModal); }); } else if(s.id!==nextId){ btn.textContent='未解放（順番に購入）'; btn.className='equipBtn'; btn.disabled=true; } else { btn.textContent=`購入（${s.cost}pt）`; btn.className='buy'; btn.disabled=state.score < s.cost; btn.addEventListener('click', ()=>{ if(state.score>=s.cost){ setScore(state.score - s.cost); state.inventoryW.push(s.id); equipSword(s.id); renderWeaponShop(); } }); } box.appendChild(btn); ui.shopList.appendChild(box); }); }
+
+  function renderArmorShop(){ ui.armorList.innerHTML = ''; ARMORS.forEach(a=>{ const box=document.createElement('div'); box.className='item'; const abil=a.healMul>1?` / 特殊：回復${a.healMul}倍`:''; box.innerHTML=`<h4>${a.name}</h4><div class="meta">防御力：${a.def} / 価格：${a.cost}pt${abil}</div>`; const btn=document.createElement('button'); const nextId=nextArmorId(); if(state.inventoryA.includes(a.id)){ btn.textContent=(state.equippedA===a.id?'装備中':'装備する'); btn.className='equipBtn'; btn.disabled=(state.equippedA===a.id); btn.addEventListener('click', ()=>{ equipArmor(a.id); closeShop(ui.armorModal); }); } else if(a.id!==nextId){ btn.textContent='未解放（順番に購入）'; btn.className='equipBtn'; btn.disabled=true; } else { btn.textContent=`購入（${a.cost}pt）`; btn.className='buy'; btn.disabled=state.score < a.cost; btn.addEventListener('click', ()=>{ if(state.score>=a.cost){ setScore(state.score - a.cost); state.inventoryA.push(a.id); equipArmor(a.id); renderArmorShop(); } }); } box.appendChild(btn); ui.armorList.appendChild(box); }); }
+
+  function renderAccShop(){ ui.accList.innerHTML = ''; ACCESSORIES.forEach(a=>{ const box=document.createElement('div'); box.className='item'; const extra=[a.crit?`クリ率+${Math.round(a.crit*100)}%`:null,a.atk?`攻撃+${Math.round(a.atk*100)}%`:null,a.comboKeep?`ミスでもコンボ半減`:null,a.healPlus?`回復+${a.healPlus}`:null,a.pointPlus?`正解+${a.pointPlus}pt`:null].filter(Boolean).join(' / '); box.innerHTML=`<h4>${a.name}</h4><div class="meta">価格：${a.cost}pt${extra?` / ${extra}`:''}</div>`; const btn=document.createElement('button'); if(state.inventoryAcc.includes(a.id)){ btn.textContent=(state.equippedAcc===a.id?'装備中':'装備する'); btn.className='equipBtn'; btn.disabled=(state.equippedAcc===a.id); btn.addEventListener('click', ()=>{ equipAcc(a.id); closeShop(ui.accModal); }); } else { btn.textContent=`購入（${a.cost}pt）`; btn.className='buy'; btn.disabled=state.score < a.cost; btn.addEventListener('click', ()=>{ if(state.score>=a.cost){ setScore(state.score - a.cost); state.inventoryAcc.push(a.id); equipAcc(a.id); renderAccShop(); } }); } box.appendChild(btn); ui.accList.appendChild(box); }); }
+
+  // ---------- MONSTER / PLAYER ----------
+  function requiredSwordFor(level){ return REQUIRED_BY_LEVEL[Math.min(level-1, REQUIRED_BY_LEVEL.length-1)]; }
+
+  function spawnMonster(){
+    if(state.gameOver) return;
+    if(state.monsterTimer){ clearTimeout(state.monsterTimer); state.monsterTimer=null; }
+
+    state.level += 1; const boss = isBossLevel(state.level);
+    const base = boss ? BOSS_POOL[randInt(0, BOSS_POOL.length-1)] : MONSTER_POOL[randInt(0, MONSTER_POOL.length-1)];
+    const reqId = requiredSwordFor(state.level); const reqSword = getSword(reqId);
+    const regenPerSec = Math.max(10, reqSword.dmg - 5) * (boss?1.3:1);
+    const hpMax = (120 + (state.level-1)*60) * (boss?2.2:1);
+    const atkPerSecRef = 3 + (state.level-1)*2; const atkBase = 2 * atkPerSecRef * (boss?1.5:1);
+
+    state.monster = {name: base.name, emoji: base.emoji, hp: hpMax, hpMax, regenPerSec, atkBase, isBoss:boss};
+    ui.monsterName.textContent = `${state.monster.name} Lv.${state.level}${boss?'（BOSS）':''}`;
+    ui.monsterNameMini.textContent = `${state.monster.name} Lv.${state.level}${boss?'（BOSS）':''}`;
+    ui.monsterAvatar.textContent = state.monster.emoji;
+    ui.stageLabel.textContent = `${stageOf(state.level)}-${waveOf(state.level)}${boss?'(B)':''}`;
+    updateHpBars(); scheduleMonsterAttack();
+  }
+
+  function updateHpBars(){
+    const mp = clamp(state.monster.hp/state.monster.hpMax,0,1); ui.hpFill.style.width = (mp*100).toFixed(1)+'%'; ui.hpFill2.style.width = (mp*100).toFixed(1)+'%';
+    const pp = clamp(state.player.hp/state.player.hpMax,0,1); ui.playerHpFill.style.width = (pp*100).toFixed(1)+'%'; ui.playerHpText.textContent = `${Math.ceil(state.player.hp)} / ${state.player.hpMax}`;
+  }
+
+  function tick(){
+    if(state.gameOver) return; // 停止
+    const now = performance.now(); const dt = (now - state.lastTick)/1000; state.lastTick = now;
+    if(state.monster.hp < state.monster.hpMax){ state.monster.hp += state.monster.regenPerSec * dt; if(state.monster.hp > state.monster.hpMax) state.monster.hp = state.monster.hpMax; }
+    updateHpBars(); requestAnimationFrame(tick);
+  }
+
+  function scheduleMonsterAttack(){ const delay = randInt(1000, 3000); state.monsterTimer = setTimeout(()=>{ if(state.gameOver) return; monsterAttack(); scheduleMonsterAttack(); }, delay); }
+
+  function monsterAttack(){
+    const base = state.monster.atkBase; let dmg = base * randFloat(0.75, 1.25) - armorDef(); dmg = Math.max(1, Math.floor(dmg));
+    ui.monsterAvatar.animate([{transform:'translateY(0) scale(1)'},{transform:'translateY(-6px) scale(1.06)'},{transform:'translateY(0) scale(1)'}],{duration:220}); playMonsterHit();
+    state.player.hp -= dmg; if(state.player.hp <= 0){ state.player.hp = 0; updateHpBars(); const now = performance.now(); state.deadUntil = now + 2000; ui.msg.textContent = `モンスターの攻撃！ ${dmg} ダメージ… 気絶！`; ui.msg.className = 'msg bad'; setTimeout(()=>{ if(state.gameOver) return; state.player.hp = state.player.hpMax; ui.msg.textContent = '復活！ 正解でHP回復しよう'; ui.msg.className = 'msg ok'; updateHpBars(); }, 2000); } else { ui.msg.textContent = `モンスターの攻撃！ ${dmg} ダメージ`; ui.msg.className = 'msg bad'; updateHpBars(); }
+  }
+
+  // ---------- COMBO ----------
+  const COMBO_STEPS_REF = COMBO_STEPS; // for labels
+  function comboBuff(){ let atk=0, crit=0; const c=state.combo; for(const step of COMBO_STEPS_REF){ if(c>=step.n){ atk=step.atk; crit=step.crit; } } return {atk, crit}; }
+  function updateComboLabels(){ const buff = comboBuff(); ui.comboBadge.textContent = `COMBO ×${state.combo}`; ui.comboBadge.className = 'comboBadge' + (state.combo>=3?' ok':''); ui.comboMini.textContent = `攻撃+${Math.round(buff.atk*100)}% / クリ率+${Math.round(buff.crit*100)}%`; }
+  function onCorrect(){ state.combo += 1; state.bestCombo = Math.max(state.bestCombo, state.combo); updateComboLabels(); }
+  function onMiss(){ const keep = accBonus().comboKeep; state.combo = keep ? Math.floor(state.combo/2) : 0; updateComboLabels(); }
+
+  // ---------- COMBAT ----------
+  const ATTACK_COOLDOWN = 900; const BASE_CRIT = 0.18; const CRIT_MULT = 2.0;
+  function totalCritChance(){ return clamp(BASE_CRIT + comboBuff().crit + accBonus().crit, 0, 0.95); }
+  function totalAtkMultiplier(){ return 1 + comboBuff().atk + accBonus().atk; }
+
+  function attack(){
+    const now = performance.now(); if(now < state.canAttackAt) return; if(now < state.deadUntil) return; if(state.gameOver) return;
+    const w = getSword(state.equippedW); if(!w) return;
+    ui.monsterAvatar.animate([{transform:'translateX(0)'},{transform:'translateX(-8px)'},{transform:'translateX(8px)'},{transform:'translateX(0)'}],{duration:220}); playThump();
+    let dmg = Math.round(w.dmg * totalAtkMultiplier()); const crit = Math.random() < totalCritChance(); if(crit) dmg = Math.round(dmg * CRIT_MULT);
+    state.monster.hp -= dmg; if(state.monster.hp < 0) state.monster.hp = 0; updateHpBars(); if(crit){ ui.msg.textContent = 'クリティカル！ 2倍ダメージ！'; ui.msg.className = 'msg ok'; }
+
+    if(state.monster.hp <= 0){
+      let reward = REWARD_BY_LEVEL[Math.min(state.level-1, REWARD_BY_LEVEL.length-1)] || 100; if(state.monster.isBoss) reward = Math.round(reward*2);
+      ui.msg.textContent = `${state.monster.name} をたおした！ +${reward}pt`; ui.msg.className = 'msg ok'; setScore(state.score + reward);
+      // クリア判定：レベル10ボス
+      if(state.monster.isBoss && state.level >= 10){ triggerClear(); return; }
+      // アクセ解放（初ボス）
+      if(state.monster.isBoss && !state.accUnlocked){ state.accUnlocked = true; ui.accBtn.hidden = false; setTimeout(()=>{ if(!state.gameOver){ ui.msg.textContent = 'アクセサリーショップが開店した！'; ui.msg.className = 'msg ok'; } }, 700); }
+      spawnMonster();
+    }
+    state.canAttackAt = now + ATTACK_COOLDOWN;
+  }
+  ui.attackBtn.addEventListener('click', attack);
+
+  // Enterキーで攻撃 / 1〜9で回答
+  document.addEventListener('keydown', (e)=>{
+    if(state.gameOver) return;
+    const shopOpen = ui.shopModal.classList.contains('open') || ui.armorModal.classList.contains('open') || ui.accModal.classList.contains('open');
+    if(shopOpen) return;
+    if(e.key === 'Enter'){ attack(); }
+    if(!state.locked){ const map={Digit1:1,Digit2:2,Digit3:3,Digit4:4,Digit5:5,Digit6:6,Digit7:7,Digit8:8,Digit9:9, Numpad1:1,Numpad2:2,Numpad3:3,Numpad4:4,Numpad5:5,Numpad6:6,Numpad7:7,Numpad8:8,Numpad9:9}; const val=map[e.code]; if(val){ handleChoice(val); } }
+  });
+
+  // ---------- HEAL on CORRECT ----------
+  function healPlayer(amount){ const mul = healMul(); const extra = accBonus().healPlus || 0; state.player.hp = clamp(state.player.hp + amount * mul + extra, 0, state.player.hpMax); ui.playerHpFill.animate([{transform:'scaleX(1.02)'},{transform:'scaleX(1)'}],{duration:180}); updateHpBars(); }
+
+  // ---------- CHOICES ----------
+  function handleChoice(val){ if(state.locked || state.gameOver) return; if(val === state.tens){ state.locked = true; onCorrect(); ui.msg.textContent = 'せいかい！'; ui.msg.className = 'msg ok'; const mul = getSword(state.equippedW).pointMul || 1; const extra = accBonus().pointPlus || 0; setScore(state.score + (1 * mul) + extra); healPlayer(val); playPinpon(); setTimeout(generateProblem, 650); } else { onMiss(); ui.msg.textContent = 'ちがうよ！ もう一度'; ui.msg.className = 'msg bad'; ui.marker.animate([{transform:'translateX(0)'},{transform:'translateX(-6px)'},{transform:'translateX(6px)'},{transform:'translateX(0)'}],{duration:220}); } }
+
+  for(let i=1;i<=9;i++){ const btn=document.createElement('button'); btn.className='num'; btn.type='button'; btn.textContent=String(i); btn.setAttribute('aria-label', `十の位 ${i}`); btn.addEventListener('click', ()=>handleChoice(i)); ui.choices.appendChild(btn); }
+
+  // ---------- CLEAR ----------
+  function triggerClear(){
+    state.gameOver = true;
+    if(state.monsterTimer){ clearTimeout(state.monsterTimer); state.monsterTimer=null; }
+    ui.attackBtn.disabled = true; ui.choices.classList.add('disabled'); state.locked = true;
+    ui.shopBtn.disabled = true; ui.armorBtn.disabled = true; ui.accBtn.disabled = true;
+    ui.msg.textContent = 'ゲームクリア！'; ui.msg.className = 'msg ok';
+    // show overlay
+    ui.clearOverlay.classList.add('open'); ui.clearOverlay.setAttribute('aria-hidden','false');
+    spawnConfetti(160);
+    playFanfare();
+  }
+
+  function spawnConfetti(n){
+    const colors = ['#ef4444','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ec4899'];
+    for(let i=0;i<n;i++){
+      const el = document.createElement('div');
+      el.className = 'confetti';
+      const left = Math.random()*100; // vw
+      const size = 6 + Math.random()*8;
+      const dur = 2 + Math.random()*2.5;
+      const delay = Math.random()*0.8;
+      el.style.left = left + 'vw';
+      el.style.width = size + 'px'; el.style.height = (size*1.4) + 'px';
+      el.style.background = colors[i % colors.length];
+      el.style.animationDuration = dur + 's';
+      el.style.animationDelay = delay + 's';
+      el.style.transform = `rotate(${Math.random()*360}deg)`;
+      ui.clearOverlay.appendChild(el);
+    }
+  }
+
+  ui.restartBtn.addEventListener('click', ()=>{ location.reload(); });
+
+  // ---------- INIT ----------
+  function updateComboLabels(){ const buff = comboBuff(); ui.comboBadge.textContent = `COMBO ×${state.combo}`; ui.comboBadge.className = 'comboBadge' + (state.combo>=3?' ok':''); ui.comboMini.textContent = `攻撃+${Math.round(buff.atk*100)}% / クリ率+${Math.round(buff.crit*100)}%`; }
+  function comboBuff(){ let atk=0, crit=0; const c=state.combo; for(const step of COMBO_STEPS){ if(c>=step.n){ atk=step.atk; crit=step.crit; } } return {atk, crit}; }
+
+  function init(){ setScore(0); equipSword('wood'); equipArmor(null); equipAcc(null); state.combo=0; state.bestCombo=0; updateComboLabels(); generateProblem(); spawnMonster(); updateHpBars(); requestAnimationFrame(tick); }
+  init();
+})();
+</script>
+</body>
+</html>
